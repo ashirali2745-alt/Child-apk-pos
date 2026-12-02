@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Food Factory POS — Child (Branch)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,Helvetica,sans-serif;background:#f2f4f8;color:#222;padding-bottom:30px}
+header{background:#1F3864;color:#fff;padding:14px 12px;text-align:center;position:sticky;top:0;z-index:10}
+header h1{font-size:20px}
+header p{font-size:12px;opacity:.85;margin-top:2px}
+nav{display:flex;overflow-x:auto;background:#fff;border-bottom:2px solid #1F3864;position:sticky;top:58px;z-index:9}
+nav button{flex:1;white-space:nowrap;border:none;background:#fff;padding:11px 10px;font-size:14px;font-weight:bold;color:#1F3864;cursor:pointer;border-bottom:3px solid transparent}
+nav button.active{background:#1F3864;color:#fff}
+section{display:none;padding:12px}
+section.active{display:block}
+.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.card h2{color:#1F3864;font-size:17px;margin-bottom:10px}
+label{display:block;font-size:13px;font-weight:bold;margin:8px 0 3px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:15px;background:#fff}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+button.btn{background:#1F3864;color:#fff;border:none;border-radius:8px;padding:12px;width:100%;font-size:15px;font-weight:bold;cursor:pointer;margin-top:10px}
+button.btn.green{background:#1e7d32}
+button.btn.red{background:#c62828}
+button.btn.small{width:auto;padding:7px 12px;font-size:13px;margin:2px}
+button.btn.grey{background:#666}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{border:1px solid #ddd;padding:7px 6px;text-align:left}
+th{background:#1F3864;color:#fff}
+.msg{padding:10px;border-radius:8px;margin:8px 0;font-size:14px;display:none}
+.msg.err{background:#fdecea;color:#b71c1c;display:block}
+.msg.ok{background:#e8f5e9;color:#1b5e20;display:block}
+.note{background:#eef3fb;border:1px dashed #1F3864;border-radius:8px;padding:10px;font-size:13px;color:#1F3864;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 4px rgba(0,0,0,.1);text-align:center}
+.stat b{font-size:22px;color:#1F3864;display:block}
+.stat span{font-size:12px;color:#555}
+.muted{color:#777;font-size:12px}
+.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:6px}
+.branch-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.branch-pick button{background:#fff;border:2px solid #1F3864;color:#1F3864;border-radius:10px;padding:16px;font-size:16px;font-weight:bold;cursor:pointer}
+.branch-pick button.sel{background:#1F3864;color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏬 Food Factory — Child POS</h1>
+  <p id="hdrBranch">Branch — pehle apni branch chuno</p>
+</header>
+<nav id="nav">
+  <button class="active" onclick="showTab('dashboard',this)">Dashboard</button>
+  <button onclick="showTab('stock',this)">Stock</button>
+  <button onclick="showTab('sale',this)">Sale</button>
+  <button onclick="showTab('wapsi',this)">Wapsi</button>
+  <button onclick="showTab('sync',this)">Sync</button>
+  <button onclick="showTab('settings',this)">Settings</button>
+</nav>
+
+<!-- ============ DASHBOARD ============ -->
+<section id="dashboard" class="active">
+  <div class="note">ℹ️ <b>Live sync: pending — Firebase se live hoga.</b><br>
+  Filhal Export/Import se Parent ko sale bhejta hai: Sync tab se Sales Export lo, Parent mein Child Sales Import karo.</div>
+  <div class="card" id="setupCard">
+    <h2>📍 Apni Branch Chuno</h2>
+    <p class="muted">Pehli dafa apni branch select karo. Yehi branch ki sale Parent ko jayegi.</p>
+    <div class="branch-pick" id="branchPick"></div>
+  </div>
+  <div class="grid">
+    <div class="stat"><b id="stSaleToday">Rs 0</b><span>Aaj ki Sale</span></div>
+    <div class="stat"><b id="stSoldToday">0</b><span>Aaj Bika (qty)</span></div>
+    <div class="stat"><b id="stStock">0</b><span>Branch Stock (total)</span></div>
+    <div class="stat"><b id="stRetToday">0</b><span>Aaj Wapis</span></div>
+  </div>
+  <div class="card">
+    <h2>📦 Branch Stock</h2>
+    <div id="dashStock"></div>
+  </div>
+  <div class="card">
+    <h2>💰 Aaj ki Sale — Per Item</h2>
+    <div id="dashSales"></div>
+  </div>
+</section>
+
+<!-- ============ STOCK ============ -->
+<section id="stock">
+  <div class="card">
+    <h2>📦 Mera Stock (<span id="stockBranchName">—</span>)</h2>
+    <p class="muted">Ye stock Parent ki Dispatch se aata hai. Sync tab se Dispatch file import karo.</p>
+    <div id="stockList"></div>
+  </div>
+</section>
+
+<!-- ============ SALE ============ -->
+<section id="sale">
+  <div class="card">
+    <h2>💰 Sale Karo</h2>
+    <div id="saleMsg" class="msg"></div>
+    <label>Item (stock mein se) *</label><select id="saleItem"></select>
+    <div class="row">
+      <div><label>Qty *</label><input id="saleQty" type="number" min="0.01" step="0.01" placeholder="e.g. 3"></div>
+      <div><label>Amount (Rs) *</label><input id="saleAmt" type="number" min="0" step="0.01" placeholder="e.g. 150"></div>
+    </div>
+    <p class="muted" id="salePriceHint"></p>
+    <label>Date</label><input id="saleDate" type="date">
+    <button class="btn green" onclick="doSale()">✅ Sale Karo</button>
+  </div>
+  <div class="card">
+    <h2>📋 Aaj / Recent Sales</h2>
+    <div id="saleList"></div>
+  </div>
+</section>
+
+<!-- ============ WAPSI ============ -->
+<section id="wapsi">
+  <div class="card">
+    <h2>↩️ Wapsi — Factory ko Wapis</h2>
+    <div id="retMsg" class="msg"></div>
+    <label>Item *</label><select id="retItem"></select>
+    <div class="row">
+      <div><label>Qty *</label><input id="retQty" type="number" min="0.01" step="0.01"></div>
+      <div><label>Reason</label><select id="retReason"><option>Unsold</option><option>Damage</option><option>Other</option></select></div>
+    </div>
+    <label>Date</label><input id="retDate" type="date">
+    <button class="btn red" onclick="doReturn()">↩️ Wapsi Record Karo</button>
+    <p class="muted" style="margin-top:6px">Wapsi karne se branch stock kam ho jata hai. Ye record Sales Export mein Parent ko jata hai.</p>
+  </div>
+  <div class="card">
+    <h2>📋 Recent Wapsi</h2>
+    <div id="retList"></div>
+  </div>
+</section>
+
+<!-- ============ SYNC ============ -->
+<section id="sync">
+  <div class="card">
+    <h2>🔄 Sync — Parent se / Parent ko</h2>
+    <div id="syncMsg" class="msg"></div>
+    <h3 style="color:#1F3864;margin:10px 0 6px">1) Dispatch Import (Parent → Child)</h3>
+    <p class="muted">Parent ke Backup tab se <b>Dispatch Export</b> file lo, yahan import karo. Sirf apni branch ka maal stock mein aayega. Dobara import karo ge to dobara count nahi hoga.</p>
+    <input id="dispFile" type="file" accept=".json,application/json">
+    <button class="btn" onclick="importDispatches()">⬆️ Dispatch Import Karo</button>
+    <h3 style="color:#1F3864;margin:16px 0 6px">2) Sales + Returns Export (Child → Parent)</h3>
+    <p class="muted">Ye file Parent mein <b>Child Sales Import</b> se import hogi. Isme is branch ki saari sales aur wapsi hoti hain.</p>
+    <button class="btn green" onclick="exportSales()">⬇️ Sales + Returns Export JSON</button>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section id="settings">
+  <div class="card">
+    <h2>⚙️ Settings — Branch Badlo</h2>
+    <p class="muted">Agar ye phone/tablet kisi aur branch mein lagana hai to branch badlo. Har branch ka stock alag rehta hai.</p>
+    <div id="settingsMsg" class="msg"></div>
+    <div class="branch-pick" id="branchPickSettings"></div>
+    <p class="muted" style="margin-top:10px">Current branch: <b id="curBranch">—</b></p>
+    <button class="btn red" onclick="clearChildData()">🗑️ Is Branch ka Saara Data Delete Karo</button>
+  </div>
+</section>
+
+<script>
+/* ===== PURE LOGIC (testable, no DOM/IDB) ===== */
+function uid(){ return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8); }
+function todayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function norm(s){ return String(s||'').trim().toLowerCase(); }
+var BRANCHES=[
+  {id:'branch-1', name:'Branch 1'},
+  {id:'branch-2', name:'Branch 2'},
+  {id:'branch-3', name:'Branch 3'},
+  {id:'branch-4', name:'Branch 4'},
+  {id:'branch-5', name:'Branch 5'}
+];
+function branchName(id){ var b=BRANCHES.find(function(x){return x.id===id;}); return b?b.name:id; }
+function variantOf(r){ return (r && r.variant) || 'Medium'; }
+function packetOf(r){ return (r && r.packet) || 'Medium Packet'; }
+function ckey(meta){ return (meta && meta.recipeId) ? meta.recipeId : 'item:'+norm(meta && meta.item || ''); }
+function recipeLabel(r){ return (r.name||r.item||'')+' — '+variantOf(r)+' ('+packetOf(r)+')'; }
+function thumbHtml(photo){ return photo ? '<img class="thumb" src="'+photo+'">' : ''; }
+/* Dispatch import dedupe (pure): only my branch, only new dispatchIds */
+function dedupeDispatchImport(existing, incoming, myBranchId){
+  var ids={}; (existing||[]).forEach(function(d){ ids[d.dispatchId||d.id]=1; });
+  var fresh=[], skipped=0, otherBranch=0, seen={};
+  (incoming||[]).forEach(function(d){
+    if(d.branchId && d.branchId!==myBranchId && !(d.branchName && d.branchName===branchName(myBranchId))){ otherBranch++; return; }
+    var k=d.dispatchId||d.id;
+    if(!k || ids[k] || seen[k]){ skipped++; return; }
+    seen[k]=1; fresh.push(d);
+  });
+  return { fresh:fresh, skipped:skipped, otherBranch:otherBranch };
+}
+/* Child stock transitions on a plain map {norm(item): {item, qty, price}} */
+function applyChildDispatch(stock, item, qty, price, meta){
+  meta=meta||{};
+  var k=ckey(meta.item ? meta : {item:item, recipeId:meta.recipeId});
+  stock[k]=stock[k]||{item:item, recipeId:meta.recipeId||'', variant:meta.variant||'Medium', packet:meta.packet||'Medium Packet', photo:meta.photo||'', qty:0, price:price||0};
+  stock[k].item=item; stock[k].recipeId=meta.recipeId||stock[k].recipeId; stock[k].variant=meta.variant||stock[k].variant; stock[k].packet=meta.packet||stock[k].packet; stock[k].photo=meta.photo||stock[k].photo;
+  stock[k].qty=Math.round((stock[k].qty+qty)*100)/100;
+  if(price) stock[k].price=price;
+  return { ok:true };
+}
+function applyChildSale(stock, key, qty){
+  var have=stock[key]?stock[key].qty:0;
+  if(have+1e-9<qty) return { ok:false, msg:'Stock kam hai. Available: '+have+', manga: '+qty };
+  stock[key].qty=Math.round((have-qty)*100)/100; return { ok:true };
+}
+function applyChildReturn(stock, key, qty){
+  var have=stock[key]?stock[key].qty:0;
+  if(have+1e-9<qty) return { ok:false, msg:'Stock kam hai. Available: '+have+', manga: '+qty };
+  stock[key].qty=Math.round((have-qty)*100)/100; return { ok:true };
+}
+
+/* ===== INDEXEDDB LAYER ===== */
+var DB_NAME='FoodFactoryChild', DB_VER=1, db=null;
+function openDB(){
+  return new Promise(function(res, rej){
+    var req=indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded=function(e){
+      var d=e.target.result;
+      if(!d.objectStoreNames.contains('settings')) d.createObjectStore('settings',{keyPath:'key'});
+      ['branchStock','dispatches','sales','returns'].forEach(function(s){ if(!d.objectStoreNames.contains(s)) d.createObjectStore(s,{keyPath:'id'}); });
+    };
+    req.onsuccess=function(e){ db=e.target.result; res(db); };
+    req.onerror=function(e){ rej(e.target.error); };
+  });
+}
+function getAll(store){ return new Promise(function(res, rej){ var t=db.transaction(store,'readonly'), s=t.objectStore(store), r=s.getAll(); r.onsuccess=function(e){res(e.target.result||[]);}; r.onerror=function(e){rej(e.target.error);}; }); }
+function putRec(store, rec){ return new Promise(function(res, rej){ var t=db.transaction(store,'readwrite'), s=t.objectStore(store), r=s.put(rec); r.onsuccess=function(){res(true);}; r.onerror=function(e){rej(e.target.error);}; }); }
+function delRec(store, id){ return new Promise(function(res, rej){ var t=db.transaction(store,'readwrite'), s=t.objectStore(store), r=s.delete(id); r.onsuccess=function(){res(true);}; r.onerror=function(e){rej(e.target.error);}; }); }
+function clearStore(store){ return new Promise(function(res, rej){ var t=db.transaction(store,'readwrite'), s=t.objectStore(store), r=s.clear(); r.onsuccess=function(){res(true);}; r.onerror=function(e){rej(e.target.error);}; }); }
+async function getSetting(key){ var rows=await getAll('settings'); var r=rows.find(function(x){return x.key===key;}); return r?r.value:null; }
+async function setSetting(key, value){ await putRec('settings', {key:key, value:value}); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function showMsg(id, text, ok){ var el=document.getElementById(id); el.textContent=text; el.className='msg '+(ok?'ok':'err'); setTimeout(function(){ el.className='msg'; el.textContent=''; }, 6000); }
+async function myBranchId(){ return await getSetting('branchId'); }
+function showTab(name, btn){
+  document.querySelectorAll('section').forEach(function(s){ s.classList.remove('active'); });
+  document.getElementById(name).classList.add('active');
+  document.querySelectorAll('nav button').forEach(function(b){ b.classList.remove('active'); });
+  if(btn) btn.classList.add('active');
+  if(name==='dashboard') renderDashboard();
+  if(name==='stock') renderStock();
+  if(name==='sale') renderSale();
+  if(name==='wapsi') renderWapsi();
+  if(name==='settings') renderSettings();
+}
+async function chooseBranch(id){
+  if(!id) return;
+  await setSetting('branchId', id);
+  document.getElementById('hdrBranch').textContent=branchName(id)+' — Child POS';
+  renderBranchPickers(); renderDashboard(); renderStock(); renderSale(); renderWapsi(); renderSettings();
+}
+function renderBranchPickers(){
+  getSetting('branchId').then(function(cur){
+    var html=BRANCHES.map(function(b){ return '<button class="'+(cur===b.id?'sel':'')+'" onclick="chooseBranch(\''+b.id+'\')">'+esc(b.name)+'</button>'; }).join('');
+    document.getElementById('branchPick').innerHTML=html;
+    document.getElementById('branchPickSettings').innerHTML=html;
+    document.getElementById('curBranch').textContent=cur? branchName(cur) : '— (abhi select nahi hui)';
+    document.getElementById('setupCard').style.display = cur ? 'none' : 'block';
+    document.getElementById('hdrBranch').textContent = cur ? branchName(cur)+' — Child POS' : 'Branch — pehle apni branch chuno';
+    document.getElementById('stockBranchName').textContent = cur ? branchName(cur) : '—';
+  });
+}
+async function loadStockMap(){
+  var bid=await myBranchId();
+  var rows=await getAll('branchStock');
+  var map={};
+  rows.filter(function(r){ return r.branchId===bid; }).forEach(function(r){ var k=r.recipeId||('item:'+norm(r.item)); map[k]={item:r.item, recipeId:r.recipeId||'', variant:r.variant||'Medium', packet:r.packet||'Medium Packet', photo:r.photo||'', qty:r.qty, price:r.price||0}; });
+  return { bid:bid, map:map, rows:rows };
+}
+async function persistStockMap(bid, map){
+  for(var k in map){
+    var v=map[k];
+    var id=bid+'|'+k;
+    await putRec('branchStock', { id:id, branchId:bid, item:v.item, recipeId:v.recipeId||'', variant:v.variant||'Medium', packet:v.packet||'Medium Packet', photo:v.photo||'', qty:v.qty, price:v.price||0 });
+  }
+}
+
+/* ===== DASHBOARD / STOCK ===== */
+async function renderDashboard(){
+  var t=todayStr();
+  var bid=await myBranchId();
+  var sales=(await getAll('sales')).filter(function(s){ return s.branchId===bid; });
+  var rets=(await getAll('returns')).filter(function(s){ return s.branchId===bid; });
+  var L=await loadStockMap();
+  var stockTotal=Object.keys(L.map).reduce(function(a,k){ return a+L.map[k].qty; }, 0);
+  var todaySales=sales.filter(function(s){ return s.date===t; });
+  document.getElementById('stSaleToday').textContent='Rs '+todaySales.reduce(function(a,s){ return a+(s.amount||0); }, 0);
+  document.getElementById('stSoldToday').textContent=todaySales.reduce(function(a,s){ return a+s.qty; }, 0);
+  document.getElementById('stStock').textContent=stockTotal;
+  document.getElementById('stRetToday').textContent=rets.filter(function(s){ return s.date===t; }).reduce(function(a,s){ return a+s.qty; }, 0);
+  var keys=Object.keys(L.map);
+  document.getElementById('dashStock').innerHTML = !bid ? '<p class="muted">Pehle apni branch chuno.</p>'
+    : keys.length ? '<table><tr><th>Item</th><th>Size</th><th>Qty Bacha</th><th>Price</th></tr>'+keys.map(function(k){ var v=L.map[k]; return '<tr><td>'+thumbHtml(v.photo||'')+esc(v.item)+'</td><td>'+esc(variantOf(v))+' / '+esc(packetOf(v))+'</td><td><b>'+v.qty+'</b></td><td>Rs '+(v.price||0)+'</td></tr>'; }).join('')+'</table>'
+    : '<p class="muted">Stock khali hai — Sync tab se Dispatch import karo.</p>';
+  var per={};
+  todaySales.forEach(function(s){ var pk2=(s.recipeId||s.item)+'|'+variantOf(s); per[pk2]=per[pk2]||{label:recipeLabel(s), qty:0, amt:0}; per[pk2].qty+=s.qty; per[pk2].amt+=s.amount||0; });
+  var pk=Object.keys(per);
+  document.getElementById('dashSales').innerHTML = pk.length
+    ? '<table><tr><th>Item</th><th>Bika</th><th>Rs</th></tr>'+pk.map(function(k){ return '<tr><td>'+esc(per[k].label)+'</td><td>'+per[k].qty+'</td><td>Rs '+per[k].amt+'</td></tr>'; }).join('')+'</table>'
+    : '<p class="muted">Aaj abhi koi sale nahi.</p>';
+  renderBranchPickers();
+}
+async function renderStock(){
+  var L=await loadStockMap();
+  var keys=Object.keys(L.map);
+  document.getElementById('stockList').innerHTML = !L.bid ? '<p class="muted">Pehle apni branch chuno.</p>'
+    : keys.length ? '<table><tr><th>Item</th><th>Size</th><th>Qty Bacha</th><th>Price</th></tr>'+keys.map(function(k){ var v=L.map[k]; return '<tr><td>'+thumbHtml(v.photo||'')+esc(v.item)+'</td><td>'+esc(variantOf(v))+' / '+esc(packetOf(v))+'</td><td><b>'+v.qty+'</b></td><td>Rs '+(v.price||0)+'</td></tr>'; }).join('')+'</table>'
+    : '<p class="muted">Stock khali hai — Sync tab se Dispatch import karo.</p>';
+}
+
+/* ===== SALE ===== */
+async function renderSale(){
+  var L=await loadStockMap();
+  var keys=Object.keys(L.map).filter(function(k){ return L.map[k].qty>0; });
+  var sel=document.getElementById('saleItem');
+  sel.innerHTML = keys.length ? keys.map(function(k){ var v=L.map[k]; return '<option value="'+esc(k)+'">'+esc(recipeLabel(v))+' — stock '+v.qty+' (Rs '+(v.price||0)+')</option>'; }).join('') : '<option value="">Stock mein koi item nahi</option>';
+  document.getElementById('saleDate').value=todayStr();
+  updateSaleAmount();
+  var bid=await myBranchId();
+  var sales=(await getAll('sales')).filter(function(s){ return s.branchId===bid; });
+  sales.sort(function(a,b){ return (b.date||'').localeCompare(a.date||''); });
+  document.getElementById('saleList').innerHTML = sales.length
+    ? '<table><tr><th>Date</th><th>Item</th><th>Size</th><th>Qty</th><th>Rs</th></tr>'+sales.slice(0,20).map(function(s){ return '<tr><td>'+esc(s.date)+'</td><td>'+esc(s.item)+'</td><td>'+esc(variantOf(s))+'</td><td>'+s.qty+'</td><td>Rs '+(s.amount||0)+'</td></tr>'; }).join('')+'</table>'
+    : '<p class="muted">Abhi koi sale nahi.</p>';
+}
+async function updateSaleAmount(){
+  var key=document.getElementById('saleItem').value; if(!key) return;
+  var L=await loadStockMap(); var v=L.map[key]; if(!v) return;
+  var q=parseFloat(document.getElementById('saleQty').value);
+  document.getElementById('salePriceHint').textContent='Price: Rs '+(v.price||0)+' / unit — stock: '+v.qty;
+  if(q>0 && v.price) document.getElementById('saleAmt').value=Math.round(v.price*q*100)/100;
+}
+async function doSale(){
+  var bid=await myBranchId();
+  if(!bid){ showMsg('saleMsg','Pehle apni branch chuno (Dashboard).',false); return; }
+  var key=document.getElementById('saleItem').value;
+  var qty=parseFloat(document.getElementById('saleQty').value);
+  var amt=parseFloat(document.getElementById('saleAmt').value)||0;
+  var date=document.getElementById('saleDate').value||todayStr();
+  if(!key){ showMsg('saleMsg','Item select karo.',false); return; }
+  if(!qty||qty<=0){ showMsg('saleMsg','Sahi qty likho.',false); return; }
+  var L=await loadStockMap();
+  var v=L.map[key]; if(!v){ showMsg('saleMsg','Item stock mein nahi.',false); return; }
+  var res=applyChildSale(L.map, key, qty);
+  if(!res.ok){ showMsg('saleMsg','❌ '+res.msg,false); return; }
+  await persistStockMap(bid, L.map);
+  var id=uid();
+  await putRec('sales', { id:id, saleId:id, branchId:bid, recipeId:v.recipeId||'', item:v.item, variant:variantOf(v), packet:packetOf(v), qty:qty, amount:amt, date:date, syncStatus:'pending' });
+  showMsg('saleMsg','✅ Sale ho gayi: '+recipeLabel(v)+' × '+qty+' = Rs '+amt,true);
+  document.getElementById('saleQty').value=''; document.getElementById('saleAmt').value='';
+  renderSale();
+}
+
+/* ===== WAPSI ===== */
+async function renderWapsi(){
+  var L=await loadStockMap();
+  var keys=Object.keys(L.map).filter(function(k){ return L.map[k].qty>0; });
+  document.getElementById('retItem').innerHTML = keys.length ? keys.map(function(k){ var v=L.map[k]; return '<option value="'+esc(k)+'">'+esc(recipeLabel(v))+' — stock '+v.qty+'</option>'; }).join('') : '<option value="">Stock mein koi item nahi</option>';
+  document.getElementById('retDate').value=todayStr();
+  var bid=await myBranchId();
+  var rets=(await getAll('returns')).filter(function(s){ return s.branchId===bid; });
+  rets.sort(function(a,b){ return (b.date||'').localeCompare(a.date||''); });
+  document.getElementById('retList').innerHTML = rets.length
+    ? '<table><tr><th>Date</th><th>Item</th><th>Size</th><th>Qty</th><th>Reason</th></tr>'+rets.slice(0,20).map(function(s){ return '<tr><td>'+esc(s.date)+'</td><td>'+esc(s.item)+'</td><td>'+esc(variantOf(s))+'</td><td>'+s.qty+'</td><td>'+esc(s.reason||'')+'</td></tr>'; }).join('')+'</table>'
+    : '<p class="muted">Abhi koi wapsi nahi.</p>';
+}
+async function doReturn(){
+  var bid=await myBranchId();
+  if(!bid){ showMsg('retMsg','Pehle apni branch chuno (Dashboard).',false); return; }
+  var key=document.getElementById('retItem').value;
+  var qty=parseFloat(document.getElementById('retQty').value);
+  var reason=document.getElementById('retReason').value;
+  var date=document.getElementById('retDate').value||todayStr();
+  if(!key){ showMsg('retMsg','Item select karo.',false); return; }
+  if(!qty||qty<=0){ showMsg('retMsg','Sahi qty likho.',false); return; }
+  var L=await loadStockMap();
+  var v=L.map[key]; if(!v){ showMsg('retMsg','Item stock mein nahi.',false); return; }
+  var res=applyChildReturn(L.map, key, qty);
+  if(!res.ok){ showMsg('retMsg','❌ '+res.msg,false); return; }
+  await persistStockMap(bid, L.map);
+  var id=uid();
+  await putRec('returns', { id:id, returnId:id, branchId:bid, recipeId:v.recipeId||'', item:v.item, variant:variantOf(v), packet:packetOf(v), qty:qty, reason:reason, date:date, syncStatus:'pending' });
+  showMsg('retMsg','✅ Wapsi record ho gayi: '+recipeLabel(v)+' × '+qty+' ('+reason+')',true);
+  document.getElementById('retQty').value='';
+  renderWapsi();
+}
+
+/* ===== SYNC ===== */
+async function importDispatches(){
+  var bid=await myBranchId();
+  if(!bid){ showMsg('syncMsg','Pehle apni branch chuno (Dashboard).',false); return; }
+  var f=document.getElementById('dispFile').files[0];
+  if(!f){ showMsg('syncMsg','Pehle Dispatch file select karo.',false); return; }
+  var text=await f.text(); var data;
+  try{ data=JSON.parse(text); }catch(e){ showMsg('syncMsg','File sahi JSON nahi hai.',false); return; }
+  var incoming=data.dispatches||(Array.isArray(data)?data:[]);
+  var existing=await getAll('dispatches');
+  var d=dedupeDispatchImport(existing, incoming, bid);
+  var L=await loadStockMap();
+  for(var i=0;i<d.fresh.length;i++){
+    var x=d.fresh[i];
+    applyChildDispatch(L.map, x.item, x.qty, x.salePrice||0, {recipeId:x.recipeId||'', variant:x.variant||'Medium', packet:x.packet||'Medium Packet', photo:x.photo||''});
+    await putRec('dispatches', { id:x.dispatchId||x.id||uid(), dispatchId:x.dispatchId||x.id, branchId:bid, branchName:branchName(bid), recipeId:x.recipeId||'', item:x.item, variant:x.variant||'Medium', packet:x.packet||'Medium Packet', photo:x.photo||'', qty:x.qty, salePrice:x.salePrice||0, date:x.date||todayStr() });
+  }
+  await persistStockMap(bid, L.map);
+  showMsg('syncMsg','✅ Dispatch import done — Nayi: '+d.fresh.length+' • Pehle se thi (skipped): '+d.skipped+' • Dusri branch ki (skipped): '+d.otherBranch,true);
+  renderDashboard(); renderStock(); renderSale(); renderWapsi();
+}
+/* ===== DOWNLOAD HELPER (APK: Capacitor Filesystem -> Documents; Browser: anchor fallback) =====
+   @capacitor/filesystem@7 API (node_modules se verified): writeFile({path, data, directory:'DOCUMENTS', encoding:'utf8'})
+   - data JSON text hai, is liye encoding 'utf8' (base64 nahi). Documents ke liye Android par pehle
+     requestPermissions() zaroori hai. Capacitor na ho to purana anchor/blob download chalta hai. */
+async function downloadJsonFile(filename, text){
+  try{
+    var FS=(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) || null;
+    if(FS && typeof FS.writeFile==='function'){
+      try{ if(typeof FS.requestPermissions==='function'){ await FS.requestPermissions(); } }catch(e){}
+      await FS.writeFile({ path:filename, data:text, directory:'DOCUMENTS', encoding:'utf8' });
+      return { ok:true, where:'apk' };
+    }
+  }catch(e){ /* neeche browser fallback */ }
+  var blob=new Blob([text], {type:'application/json'});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=filename; a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000);
+  return { ok:true, where:'browser' };
+}
+
+async function exportSales(){
+  var bid=await myBranchId();
+  if(!bid){ showMsg('syncMsg','Pehle apni branch chuno (Dashboard).',false); return; }
+  var sales=(await getAll('sales')).filter(function(s){ return s.branchId===bid; });
+  var rets=(await getAll('returns')).filter(function(s){ return s.branchId===bid; });
+  var data={ app:'FoodFactoryChild-Sales', branchId:bid, branchName:branchName(bid), exportedAt:new Date().toISOString(), sales:sales, returns:rets };
+  var dl=await downloadJsonFile('child-sales-'+branchName(bid).replace(/\s+/g,'')+'-'+todayStr()+'.json', JSON.stringify(data,null,2));
+  showMsg('syncMsg','✅ Export ho gaya — Sales: '+sales.length+' • Returns: '+rets.length+'. '+(dl.where==='apk'?'Documents me save ho gaya — wahan se file Parent ko bhejo.':'Ye file Parent mein import karo.'),true);
+}
+async function renderSettings(){ renderBranchPickers(); }
+async function clearChildData(){
+  if(!confirm('Is Child POS ka saara data delete ho jayega! Pehle Sales Export kar lo. Pakka?')) return;
+  for(var i=0;i<['branchStock','dispatches','sales','returns','settings'].length;i++){ await clearStore(['branchStock','dispatches','sales','returns','settings'][i]); }
+  alert('Saara data delete ho gaya.'); location.reload();
+}
+
+if(typeof window!=='undefined'){
+  window.__ff={ uid:uid, applyChildDispatch:applyChildDispatch, applyChildSale:applyChildSale, applyChildReturn:applyChildReturn, dedupeDispatchImport:dedupeDispatchImport, ckey:ckey, variantOf:variantOf, recipeLabel:recipeLabel };
+}
+
+/* ===== INIT ===== */
+if(typeof document!=='undefined'){
+  document.addEventListener('DOMContentLoaded', async function(){
+    document.getElementById('saleQty').addEventListener('input', updateSaleAmount);
+    document.getElementById('saleItem').addEventListener('change', updateSaleAmount);
+    try{ await openDB(); }catch(e){ alert('Database nahi khul saki: '+e); return; }
+    renderBranchPickers(); renderDashboard(); renderStock(); renderSale(); renderWapsi();
+  });
+}
+</script>
+</body>
+</html>
